@@ -1,4 +1,7 @@
 __pycache__/
 *.pyc
-controlled_test/res_*.json
-.DS_Store
+pairs/
+figures/out/
+*.aux
+*.log
+.ipynb_checkpoints/

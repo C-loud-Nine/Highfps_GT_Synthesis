@@ -1,0 +1,3 @@
+split,pairs,clips,blur_px_full_res_median,blur_px_full_res_p90
+test,420,7,47.898353576660156,83.39119110107423
+train,1776,24,43.02444076538086,83.00821685791016

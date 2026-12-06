@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper below."
+title: "Timing-aware resampling (TAR)"
+authors:
+  - family-names: Shafi
+    given-names: Abdullah Al
+    orcid: "https://orcid.org/0009-0005-5114-6354"
+  - family-names: Suma
+    given-names: Sumaiya Rahim
+license: MIT
+repository-code: "https://github.com/C-loud-Nine/Highfps_GT_Synthesis"
+preferred-citation:
+  type: article
+  title: "Timing-aware resampling: aligned training pairs for deep restoration networks from irregularly timed high-frame-rate video"
+  authors:
+    - family-names: Shafi
+      given-names: Abdullah Al
+    - family-names: Suma
+      given-names: Sumaiya Rahim
+  year: 2026

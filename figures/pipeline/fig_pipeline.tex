@@ -1,0 +1,119 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{positioning,arrows.meta,calc,shadows,decorations.pathreplacing,shapes.misc}
+\definecolor{tar}{HTML}{E07A5F}
+\definecolor{tarbg}{HTML}{FCEEE9}
+\definecolor{conv}{HTML}{6B6B6B}
+\definecolor{convbg}{HTML}{F3F3F3}
+\definecolor{bad}{HTML}{3D405B}
+\definecolor{good}{HTML}{4F8A6E}
+\definecolor{rec}{HTML}{3D405B}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  card/.style={draw=black!18, fill=white, rounded corners=3pt, drop shadow={opacity=0.18, shadow xshift=0.6pt, shadow yshift=-0.6pt}},
+  step/.style={circle, fill=#1, text=white, font=\sffamily\bfseries\tiny, inner sep=1.2pt, minimum size=9pt},
+  ttl/.style={font=\sffamily\bfseries\scriptsize, anchor=west, text=#1},
+  arr/.style={-{Stealth[length=2.4mm,width=1.8mm]}, line width=1.1pt, draw=#1},
+  img/.style={inner sep=0pt, draw=black!30, line width=0.3pt},
+]
+% ---------------- lane bands
+\fill[tarbg, rounded corners=6pt] (3.1,0.55) rectangle (17.95,4.05);
+\fill[convbg, rounded corners=6pt] (3.1,-3.45) rectangle (17.95,-0.05);
+\node[ttl=tar, font=\sffamily\bfseries\small] at (3.25,3.82) {Timing-aware resampling (proposed)};
+\node[ttl=conv, font=\sffamily\bfseries\small] at (3.25,-0.30) {Conventional synthesis};
+
+% ---------------- input video: a stack of frames
+\foreach \k/\d in {r_mid/0.36, r_centre/0.18, r_mid/0} {
+  \node[img, drop shadow={opacity=0.2}] at (1.32+\d,0.55+\d) {\includegraphics[width=1.55cm]{\k.png}};
+}
+\node[align=center, font=\sffamily\bfseries\scriptsize] at (1.5,-0.35) {Video file};
+\node[align=center, text=black!65] at (1.5,-0.72) {nominal 240\,fps};
+\node[card, align=left, font=\ttfamily\tiny, inner sep=3pt] (tab) at (1.45,-1.95) {\textsf{\textbf{container table (stts)}}\\[1pt]10 10 10 \textcolor{bad}{\textbf{20}} 10 10 \textcolor{bad}{\textbf{20}}\\10 \textcolor{bad}{\textbf{20}} 10 10 \textcolor{bad}{\textbf{20}} \dots};
+
+% ---------------- step 1: timing (both lanes)
+\node[card, minimum width=3.05cm, minimum height=2.85cm] (A) at (4.75,2.15) {};
+\node[step=tar] at (3.47,3.35) {1}; \node[ttl=black] at (3.6,3.35) {Read time from container};
+\foreach \k in {0,...,24} {
+  \pgfmathsetmacro{\x}{3.55+\k*0.1}
+  \ifnum\k=7 \draw[tar, line width=1.1pt] (\x,1.85) -- (\x,2.55);
+  \else\ifnum\k=12 \draw[tar, line width=1.1pt] (\x,1.85) -- (\x,2.55);
+  \else\ifnum\k=15 \draw[tar, line width=1.1pt] (\x,1.85) -- (\x,2.55);
+  \else\ifnum\k=17 \draw[tar, line width=1.1pt] (\x,1.85) -- (\x,2.55);
+  \else\ifnum\k=19 \draw[tar, line width=1.1pt] (\x,1.85) -- (\x,2.55);
+  \else\ifnum\k=21 \draw[tar, line width=1.1pt] (\x,1.85) -- (\x,2.55);
+  \else\ifnum\k=23 \draw[tar, line width=1.1pt] (\x,1.85) -- (\x,2.55);
+  \else \draw[rec, line width=1.1pt] (\x,1.85) -- (\x,2.55);
+  \fi\fi\fi\fi\fi\fi\fi
+}
+\draw[bad, line width=0.9pt] (4.75,1.72) -- (4.75,2.7);
+\node[text=bad, font=\sffamily\tiny] at (4.75,2.82) {centre};
+\node[align=center, text=black!70, font=\sffamily\tiny] at (4.75,1.3) {25 slots on the 240\,fps grid\\\textcolor{tar}{coral: not recorded}};
+
+\node[card, minimum width=3.05cm, minimum height=2.85cm] (Ac) at (4.75,-1.85) {};
+\node[step=conv] at (3.47,-0.65) {1}; \node[ttl=black] at (3.6,-0.65) {Index frames by position};
+\foreach \k in {0,...,17} { \pgfmathsetmacro{\x}{3.55+\k*0.1412} \draw[rec, line width=1.1pt] (\x,-2.15) -- (\x,-1.45); }
+\draw[bad, line width=0.9pt] (3.55+9*0.1412,-2.28) -- (3.55+9*0.1412,-1.3);
+\node[text=bad, font=\sffamily\tiny] at (3.55+9*0.1412,-1.18) {middle frame};
+\node[align=center, text=black!70, font=\sffamily\tiny] at (4.75,-2.7) {18 recorded frames\\treated as consecutive};
+
+% ---------------- step 2 (TAR): synthesise the missing slots
+\node[card, minimum width=3.3cm, minimum height=2.85cm] (B) at (8.55,2.15) {};
+\node[step=tar] at (7.12,3.35) {2}; \node[ttl=black] at (7.25,3.35) {Synthesise missing slots};
+\node[img] (fa) at (7.5,2.15) {\includegraphics[width=1.05cm]{r_mid.png}};
+\node[inner sep=0pt, draw=tar, dashed, line width=0.9pt] (fh) at (9.6,2.15) {\includegraphics[width=1.05cm]{r_tar.png}};
+\draw[-{Stealth[length=1.8mm]}, tar, line width=0.8pt] (fa.east) -- (fh.west);
+\node[font=\sffamily\tiny, text=tar, align=center, anchor=south] at (8.55,2.2) {RAFT flow};
+\node[font=\sffamily\tiny, text=black!70] at (7.5,1.48) {recorded frame};
+\node[font=\sffamily\tiny, text=tar] at (9.6,1.48) {synthesised centre};
+\node[align=center, font=\sffamily\tiny, text=black!70] at (8.55,1.0) {time-conditioned warping\\at $\tau$ from the container};
+
+% ---------------- step 3 (TAR): aligned pair
+\node[card, minimum width=3.0cm, minimum height=2.85cm] (C) at (12.0,2.15) {};
+\node[step=tar] at (10.72,3.35) {3}; \node[ttl=black] at (10.85,3.35) {Aligned pair};
+\node[img] at (11.32,2.32) {\includegraphics[width=1.2cm]{r_filled.png}};
+\node[img] at (12.68,2.32) {\includegraphics[width=1.2cm]{r_tar.png}};
+\node[font=\sffamily\tiny, text=black!70, align=center] at (11.32,1.72) {input:\\all 25 slots};
+\node[font=\sffamily\tiny, text=black!70, align=center] at (12.68,1.72) {label:\\centre slot};
+\node[font=\sffamily\tiny, text=good] at (12.0,1.08) {label at the blur centre};
+
+% ---------------- step 2 (conventional): misaligned pair
+\node[card, minimum width=6.75cm, minimum height=2.85cm] (Bc) at (10.28,-1.85) {};
+\node[step=conv] at (7.12,-0.65) {2}; \node[ttl=black] at (7.25,-0.65) {Average as if consecutive, label the middle frame};
+\node[img] at (8.75,-1.55) {\includegraphics[width=1.3cm]{r_gapped.png}};
+\node[img] at (11.8,-1.55) {\includegraphics[width=1.3cm]{r_mid.png}};
+\node[font=\sffamily\tiny, text=black!70] at (8.75,-2.42) {input: 18 recorded frames};
+\node[font=\sffamily\tiny, text=black!70] at (11.8,-2.42) {label: middle recorded frame};
+\node[font=\sffamily\tiny, text=bad, align=center] at (10.28,-1.55) {label 1.7 slots\\off the blur centre};
+\node[font=\sffamily\tiny, text=bad] at (10.28,-2.95) {offset varies from pair to pair; mean $\approx 0$};
+
+% ---------------- network icons
+\foreach \y/\c in {2.15/tar, -1.85/conv} {
+  \fill[\c!25, draw=\c, line width=0.6pt, rounded corners=1pt] (13.95,\y+0.62) -- (14.5,\y+0.26) -- (14.5,\y-0.26) -- (13.95,\y-0.62) -- cycle;
+  \fill[\c!25, draw=\c, line width=0.6pt, rounded corners=1pt] (14.62,\y+0.26) -- (15.17,\y+0.62) -- (15.17,\y-0.62) -- (14.62,\y-0.26) -- cycle;
+  \draw[\c, densely dotted] (14.2,\y+0.5) to[bend left=50] (14.9,\y+0.5);
+  \node[font=\sffamily\tiny, align=center, text=black!75] at (14.56,\y-0.9) {network\\$L_2$ loss};
+}
+
+% ---------------- outputs
+\node[img] (oT) at (16.62,2.4) {\includegraphics[width=1.6cm]{r_out_tar.png}};
+\node[font=\sffamily\tiny, align=center, text=good] at (16.62,1.2) {\textbf{TAR-trained output}\\22.36\,dB on this test image};
+\node[img] (oC) at (16.62,-1.55) {\includegraphics[width=1.6cm]{r_out_conv.png}};
+\node[font=\sffamily\tiny, align=center, text=bad] at (16.62,-2.75) {\textbf{conventional-trained output}\\21.71\,dB, blurrier (Proposition 2)};
+
+% ---------------- arrows
+\draw[-{Stealth[length=1.8mm]}, tar, dashed, line width=0.7pt] (tab.east) to[out=0,in=-110] (3.15,1.6);
+\draw[arr=tar] (2.75,1.25) to[out=60,in=180] (A.west);
+\draw[arr=conv] (2.75,0.0) to[out=-60,in=180] (Ac.west);
+\draw[arr=tar] (A.east) -- (B.west);
+\draw[arr=tar] (B.east) -- (C.west);
+\draw[arr=tar] (C.east) -- (13.9,2.15);
+\draw[arr=tar] (15.22,2.15) -- (15.6,2.15);
+\draw[arr=conv] (Ac.east) -- (Bc.west);
+\draw[arr=conv] (Bc.east) -- (13.9,-1.85);
+\draw[arr=conv] (15.22,-1.85) -- (15.6,-1.85);
+\node[font=\sffamily\tiny, text=tar, anchor=south] at (3.0,2.2) {container time};
+\node[font=\sffamily\tiny, text=conv, anchor=north] at (2.95,-1.15) {frame index};
+\end{tikzpicture}
+\end{document}

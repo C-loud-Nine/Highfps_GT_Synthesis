@@ -1,89 +1,105 @@
-# highfps-gt-synthesis
+# Timing-aware resampling (TAR)
 
-**Check whether ground truth synthesised from high-speed video is temporally valid.**
+Code, notebooks and result tables for the paper
 
-Screening tool, controlled experiment and timing tables for the iPhone-HighFPS corpus.
+> **Timing-aware resampling: aligned training pairs for deep restoration networks from irregularly timed high-frame-rate video**
+> Abdullah Al Shafi and Sumaiya Rahim Suma (manuscript under review).
+> An earlier version is available as arXiv:[2610.05298](https://doi.org/10.48550/arXiv.2610.05298).
 
-Code accompanying the paper *Revisiting Ground-Truth Synthesis from High-Speed
-Video: Exact Validity Conditions and an Audited Consumer Capture Corpus*
-(under review; author identity withheld).
+Deep deblurring networks are commonly trained on pairs synthesised from 240 fps video: consecutive frames are averaged into a blurred input and the middle frame becomes the sharp label. Consumer phones can silently record such video at a lower rate; the dropped instants are visible only in the container's timing tables (`stts`, `ctts`). Averaging the recorded frames as if consecutive then moves the label away from the centre of its blur, and a network trained with the L2 loss learns a blurred target.
 
-Frame-averaged blur synthesis labels a blurred image with the central frame of the
-averaged window. That label is guaranteed to be unbiased only when the window is odd
-**and** the sample durations inside it are equal. Interpolation benchmarks label a
-middle frame as t = 0.5, which is correct only when the durations are equal. Both
-conditions are readable from a video container without decoding, which is what the
-tool here checks.
+TAR reads each frame's presentation time from the container, places the frames on the nominal slot grid, synthesises the dropped instants at their container times with RAFT flow and time-conditioned warping, averages all slots of the exposure and labels the frame at its centre. It needs no training.
+
+![Pipeline](figures/pipeline_preview.png)
 
 ## Installation
 
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/C-loud-Nine/Highfps_GT_Synthesis.git
+cd Highfps_GT_Synthesis
+pip install -r requirements.txt     # Python 3.9+; ffmpeg must be on the PATH
 ```
 
-Python 3.8 or later. The screening tool needs only numpy.
+## Quick start
 
-## Contents
+**1. Check whether a clip dropped frames** (reads the container only, milliseconds per clip; needs only numpy):
 
-| Path | What it is |
+```bash
+python scripts/check_timing.py CLIP.MOV --window 25
+python scripts/check_timing.py /path/to/clips --csv timing.csv
+```
+
+The report gives the effective frame rate, the share of held (double-length) intervals and whether the timing is uniform.
+
+**2. Build training pairs with TAR:**
+
+```bash
+python scripts/make_pairs.py CLIP.MOV --out pairs/ --span 24 --every 48 --crop 384 --conventional
+```
+
+For every window that starts and ends on a recorded frame, this writes the TAR pair (`*_blur.png`, `*_sharp.png`) and, with `--conventional`, the conventional pair for comparison, plus `pairs.csv` with the number of recorded and synthesised instants. RAFT-Large weights are downloaded by torchvision on first use; a GPU is recommended.
+
+**3. Python API:**
+
+```python
+from tar import frame_times, tar_pair, conventional_pair
+from tar.interp import Interpolator
+
+slots = frame_times("CLIP.MOV")["slot"]          # slot index of every frame on the 240 fps grid
+interp = Interpolator()                          # RAFT-Large on GPU if available
+blur, sharp, n_synth = tar_pair(frames, rel_slots, interp, span=24)   # frames/rel_slots: one exposure window
+```
+
+## Reproducing the paper
+
+All experiments were run on a single Kaggle T4 GPU with the public footage dataset:
+
+> A. A. Shafi, *iPhone_Highfps_Footage* [dataset], Kaggle, 2026. https://doi.org/10.34740/KAGGLE/DSV/21059263
+
+Each notebook needs nothing to set: attach the dataset, choose GPU T4 with Internet on, and run. Long runs save their state and resume when a new version is started with the previous version's output attached.
+
+| Notebook | What it runs | Paper |
+|---|---|---|
+| `notebooks/1_timestamp_validation_and_320px_experiments.ipynb` | Container timing of all clips, validation of container timestamps against image content, NAFNet experiments at 320 px | Figs. 4, 5; Table 4 (320 px); Fig. 10 (c) |
+| `notebooks/2_main_experiments_160px_two_devices.ipynb` | Pair building, pair fidelity, all methods with NAFNet and U-Net over three seeds, iPhone 13 Pro Max hold patterns, output sharpness | Tables 2, 3, 5, B.1; Figs. 6 to 10 |
+| `notebooks/3_ablation_seeds_and_NAFNet64.ipynb` | Fresh rebuild of the pairs, ablation over three seeds, NAFNet width 64 (also trains an FDL-loss variant) | Table 4 (160 px); Section 6.7 |
+
+The outputs of these runs are in `results/`:
+
+| Folder | Contents |
 |---|---|
-| `screening_tool/check_timing.py` | Standalone screening tool. Reads the sample-duration table of a QuickTime or MP4 file and reports whether the durations are uniform, what fraction of intervals are held, the effective capture rate, and the parity cost of an intended window size. No decoding; milliseconds per clip. |
-| `controlled_test/` | Reproduces the controlled test of Section 3.1 and Table 1 (3 x 81 linear filter, five seeds): `python run.py SEED` for seeds 0 to 4, then `python summarise.py`. `hold_sequences.json` holds the measured hold patterns transplanted onto the synthetic scenes. |
-| `timing/` | Format of the per-clip timing tables, which are released with the clips and can be regenerated from any clip with the screening tool (`timing/README.md`). |
+| `results/run1_320px/` | Timing per clip, timestamp validation, 320 px runs, paired statistics, blur-length quartiles |
+| `results/run2_160px_main/` | Runs, paired statistics, per-image PSNR, pair fidelity, sharpness, second-device results, qualitative examples |
+| `results/run3_160px_ablation/` | Ablation runs over three seeds, NAFNet-64, reproducibility against run 2 |
 
-## Screening tool
+`python figures/make_figures.py` regenerates Figures 2 to 10 from these tables into `figures/out/`; Figure 1 is `figures/pipeline/fig_pipeline.tex` (compile with pdflatex).
 
-```bash
-python screening_tool/check_timing.py CLIP.MOV --window 7   # one clip
-python screening_tool/check_timing.py /path/to/clips --window 8 --csv results.csv
+## Repository layout
+
 ```
-
-Reported per clip:
-
-- `median_interval_ticks`, `residual_ticks`: a clip passes the duration test when the maximum absolute deviation of cumulative timestamps from a linear fit is at most 0.75 ticks, and fails above 1.5. Pure muxer rounding stays near half a tick; genuine variation accumulates.
-- `held_pct`: share of intervals longer than 1.5 times the clip's median.
-- `effective_fps`: frames per second of recording, which is what the sensor delivered, as against the nominal rate in the header.
-- `parity`, `parity_cost`: for an even window the label is misaligned by 1/(2(N-1)) of the blur length however perfect the capture.
-- `clean_window_pct`: share of averaging windows containing no held interval, which is what survives filtering.
-
-Requires Python 3.8+ and numpy.
-
-## Controlled test
-
-```bash
-cd controlled_test
-for s in 0 1 2 3 4; do python run.py $s; done
-python summarise.py
+tar/                 timing-aware resampling package
+  container.py       MP4/QuickTime box parser: stts, ctts (signed), timescale, edit lists
+  timing.py          presentation times and slot grid of every frame
+  interp.py          RAFT flow, time-conditioned warping, ffmpeg frame decoding
+  pairs.py           conventional and TAR pairs, hold patterns for hold-replay
+scripts/             check_timing.py (screening tool), make_pairs.py (pair builder)
+notebooks/           the three Kaggle notebooks behind every number in the paper
+results/             their output tables
+figures/             figure scripts and the pipeline figure source
 ```
-
-Requires numpy, scipy and scikit-image. About 45 seconds per seed on one CPU core; no GPU needed.
-Reports, for each violation and blur length, the PSNR cost of the conventional
-label against a correctly centred one, measured on identical inputs.
-
-Expected output (mean ± standard deviation over the five seeds; paper Section 3.1,
-Table 1):
-
-| Condition | Blur length | Cost (dB) | Learned shift |
-|---|---|---|---|
-| Odd window, equal durations | any | 0.000 | none |
-| Even window, equal durations | 16-32 px | 0.42 ± 0.05 | none |
-| Even window, equal durations | 32-48 px | 0.73 ± 0.07 | none |
-| Even window, direction fixed | 16-32 px | 0.85 ± 0.03 | 1.08 of 1.72 px |
-| Odd window, real hold patterns | 8-48 px | 0.04 to 0.05 | none |
-
-## Data
-
-The 51 iPhone-HighFPS clips and their per-clip timing tables are released with the
-camera-ready version of the paper. Faces and vehicle plates are blurred, the files
-carry the video track only, and each file's sample-duration table and frame count
-are preserved from the camera original, so every timing result can be reproduced
-from the released files with the screening tool.
 
 ## Citation
 
-A BibTeX entry will be added on acceptance.
+```bibtex
+@article{shafi2026tar,
+  title   = {Timing-aware resampling: aligned training pairs for deep restoration networks
+             from irregularly timed high-frame-rate video},
+  author  = {Shafi, Abdullah Al and Suma, Sumaiya Rahim},
+  journal = {Manuscript under review},
+  year    = {2026}
+}
+```
 
-## Licence
+## License
 
-Code: MIT (see `LICENSE`). Data: released under a permissive research licence
-with the corpus.
+MIT, see `LICENSE`. The footage is distributed separately under the terms of its Kaggle dataset page.

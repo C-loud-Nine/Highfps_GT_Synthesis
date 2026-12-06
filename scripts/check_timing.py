@@ -157,6 +157,37 @@ def analyse(path, window=None, resid_pass=0.75, resid_fail=1.5, held_factor=1.5)
     return out
 
 
+def export_samples(path, outdir):
+    """Write every sample's timing for one clip to <outdir>/<clip>.csv, in ticks:
+    decode-order index, duration, decode time, signed composition offset and
+    presentation time. Returns the written path, or None if the clip is unreadable."""
+    try:
+        trk = read_track(path)
+    except Exception as exc:
+        print(f"  {os.path.basename(path)}: unreadable ({exc})", file=sys.stderr)
+        return None
+    if not trk or "stts" not in trk:
+        return None
+    dur = expand(trk["stts"])
+    if dur is None or len(dur) < 1:
+        return None
+    ctts = expand(trk.get("ctts")) if trk.get("ctts") else None
+    if ctts is None or len(ctts) < len(dur):
+        ctts = np.zeros(len(dur), dtype=np.int64)
+    dts = np.concatenate([[0], np.cumsum(dur)[:-1]])
+    pts = dts + ctts[:len(dur)]
+    os.makedirs(outdir, exist_ok=True)
+    out = os.path.join(outdir, os.path.splitext(os.path.basename(path))[0] + ".csv")
+    with open(out, "w", newline="") as fh:
+        wr = csv.writer(fh)
+        wr.writerow(["sample", "duration_ticks", "decode_time_ticks",
+                     "composition_offset_ticks", "presentation_time_ticks", "timescale"])
+        ts = trk.get("timescale", 0) or 0
+        for i in range(len(dur)):
+            wr.writerow([i, int(dur[i]), int(dts[i]), int(ctts[i]), int(pts[i]), ts])
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -164,6 +195,8 @@ def main():
     ap.add_argument("--window", type=int, default=None,
                     help="intended averaging window N, to check parity")
     ap.add_argument("--csv", default=None, help="write results to this CSV")
+    ap.add_argument("--samples", default=None, metavar="DIR",
+                    help="also write every sample's timing, one CSV per clip, to DIR")
     a = ap.parse_args()
 
     files = []
@@ -175,6 +208,9 @@ def main():
             files.append(p)
 
     rows = [r for r in (analyse(f, a.window) for f in files) if r]
+    if a.samples:
+        written = [w for w in (export_samples(f, a.samples) for f in files) if w]
+        print(f"per-sample timing written for {len(written)} clips to {a.samples}/")
     if not rows:
         print("no readable clips found"); return
 
